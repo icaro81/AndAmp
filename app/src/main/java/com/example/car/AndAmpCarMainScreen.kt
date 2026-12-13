@@ -58,7 +58,6 @@ class AndAmpCarMainScreen(carContext: CarContext) : Screen(carContext) {
     private val goldAccentColor = CarColor.createCustom(0xFFD6B44B.toInt(), 0xFFD6B44B.toInt())
 
     init {
-        playerController.connect()
         lifecycleScope.launch {
             combine(
                 playerController.playbackState,

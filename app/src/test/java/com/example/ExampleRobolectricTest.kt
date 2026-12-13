@@ -715,6 +715,14 @@ class ExampleRobolectricTest {
     )
     assertEquals(true, mediaLibServices.any { it.serviceInfo.packageName == context.packageName })
 
+    val carAppServices = pm.queryIntentServices(
+      android.content.Intent("androidx.car.app.CarAppService").apply {
+        addCategory("androidx.car.app.category.MEDIA")
+      },
+      0
+    )
+    assertEquals(true, carAppServices.any { it.serviceInfo.packageName == context.packageName })
+
     val manager = com.example.update.AppUpdateManager(context)
     val badApk = java.io.File(context.cacheDir, "invalid.apk").apply { writeText("not an apk") }
     assertEquals(
@@ -723,6 +731,7 @@ class ExampleRobolectricTest {
     )
 
     var fullscreenState = false
+    var carModeState = false
     composeTestRule.setContent {
       SonoraTheme {
         WinampRackScreen(
@@ -733,8 +742,36 @@ class ExampleRobolectricTest {
           outputInfo = AudioOutputInfo(),
           eqSettings = EqSettingsState(),
           customEqPresets = emptyList(),
-          allTracks = emptyList(),
-          displayedTracks = emptyList(),
+          allTracks = listOf(
+            Track(
+              id = 7L,
+              title = "Car Hi-Res Track",
+              artist = "AndAmp",
+              album = "Road",
+              uriString = "content://road/7",
+              durationMs = 120_000L,
+              format = AudioFormatBadge.FLAC,
+              sampleRateHz = 96_000,
+              bitDepth = 24,
+              bitrateKbps = 2400,
+              channels = 2
+            )
+          ),
+          displayedTracks = listOf(
+            Track(
+              id = 7L,
+              title = "Car Hi-Res Track",
+              artist = "AndAmp",
+              album = "Road",
+              uriString = "content://road/7",
+              durationMs = 120_000L,
+              format = AudioFormatBadge.FLAC,
+              sampleRateHz = 96_000,
+              bitDepth = 24,
+              bitrateKbps = 2400,
+              channels = 2
+            )
+          ),
           playlists = emptyList(),
           activePlaylist = null,
           selectedTrackId = null,
@@ -747,6 +784,8 @@ class ExampleRobolectricTest {
           recentYouTubePlaylists = emptyList(),
           isLandscapeFullscreen = fullscreenState,
           onSetLandscapeFullscreen = { fullscreenState = it },
+          isCarModeLandscape = carModeState,
+          onToggleCarModeLandscape = { carModeState = !carModeState },
           onPlayExplicit = {},
           onPauseExplicit = {},
           onStopPlayback = {},
@@ -803,7 +842,44 @@ class ExampleRobolectricTest {
 
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("landscape_tab_0").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("deck_fav_indicator").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("landscape_car_mode_toggle").assertIsDisplayed().performClick()
+    assertEquals(true, carModeState)
     composeTestRule.onNodeWithTag("landscape_fullscreen_toggle").assertIsDisplayed().performClick()
     assertEquals(true, fullscreenState)
+  }
+
+  @Test
+  @Config(sdk = [36])
+  fun `android auto car app screen renders 3 tabs and quick controls`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val testCarContext = androidx.car.app.testing.TestCarContext.createCarContext(context)
+    val screen = com.example.car.AndAmpCarMainScreen(testCarContext)
+
+    val playerTabTemplate = screen.onGetTemplate() as androidx.car.app.model.TabTemplate
+    assertEquals(3, playerTabTemplate.tabs.size)
+    assertEquals(com.example.car.AndAmpCarMainScreen.TAB_PLAYER, playerTabTemplate.activeTabContentId)
+
+    val playerList = playerTabTemplate.tabContents!!.template as androidx.car.app.model.ListTemplate
+    val playerRows = playerList.singleList!!.items.filterIsInstance<androidx.car.app.model.Row>()
+    val playerTitles = playerRows.map { it.title.toString() }
+    assertEquals(true, playerTitles.any { it == "Aleatorio" })
+    assertEquals(true, playerTitles.any { it == "Repetir" })
+    assertEquals(true, playerTitles.any { it == "Ecualizador" })
+    assertEquals(true, playerTitles.any { it == "Favorito" })
+
+    screen.selectTab(com.example.car.AndAmpCarMainScreen.TAB_EQUALIZER)
+    val eqTabTemplate = screen.onGetTemplate() as androidx.car.app.model.TabTemplate
+    assertEquals(com.example.car.AndAmpCarMainScreen.TAB_EQUALIZER, eqTabTemplate.activeTabContentId)
+    val eqList = eqTabTemplate.tabContents!!.template as androidx.car.app.model.ListTemplate
+    val eqTitles = eqList.singleList!!.items.filterIsInstance<androidx.car.app.model.Row>().map { it.title.toString() }
+    assertEquals(true, eqTitles.any { it.contains("Ecualizador DSP") })
+
+    screen.selectTab(com.example.car.AndAmpCarMainScreen.TAB_PLAYLIST)
+    val plTabTemplate = screen.onGetTemplate() as androidx.car.app.model.TabTemplate
+    assertEquals(com.example.car.AndAmpCarMainScreen.TAB_PLAYLIST, plTabTemplate.activeTabContentId)
+    val plList = plTabTemplate.tabContents!!.template as androidx.car.app.model.ListTemplate
+    val plTitles = plList.singleList!!.items.filterIsInstance<androidx.car.app.model.Row>().map { it.title.toString() }
+    assertEquals(true, plTitles.any { it.startsWith("Fuente:") })
   }
 }
